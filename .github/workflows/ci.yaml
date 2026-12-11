@@ -6,6 +6,9 @@ on:
       
 jobs:
   docker:
+    # This job publishes to upstream's registries. Forks use alpine.yaml
+    # without needing the upstream DockerHub credentials.
+    if: github.repository == 'Finb/bark-server'
     runs-on: ubuntu-latest
     permissions:
       contents: write

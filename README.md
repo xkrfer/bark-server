@@ -39,6 +39,30 @@ docker compose up -d
 
 **Note: Bark-server uses the `/data` directory to store data by default. Make sure that bark-server has permission to write to the `/data` directory, otherwise use the `-d` option to change the directory.**
 
+### For Alpine Linux (this fork)
+
+The **Alpine binaries** GitHub Actions workflow builds static Linux binaries
+with `CGO_ENABLED=0` for `amd64` and `arm64`. They do not need glibc or a
+compatibility layer. Each build starts the server on Alpine 3.23 and checks
+`/ping` and BoltDB creation before uploading the artifacts.
+
+- Run **Actions → Alpine binaries → Run workflow**, or push to `master`.
+- Download `bark-server-alpine-amd64` for an x86_64 Alpine server such as CDT.
+- Builds triggered by a `v*` tag also attach binaries and SHA-256 checksums to
+  that tag's GitHub Release. This workflow needs no DockerHub credentials.
+
+After extracting the artifact, verify and run it:
+
+```sh
+sha256sum -c bark-server_linux_alpine_amd64.sha256
+chmod +x bark-server_linux_alpine_amd64
+./bark-server_linux_alpine_amd64 --addr 127.0.0.1:8090 --data ./bark-data
+```
+
+Install Alpine's `ca-certificates` package for outbound HTTPS/APNs. Use a copy
+of your existing data directory when migrating to preserve device registrations.
+The build's smoke test does not send a real push notification.
+
 ### For Developer
 
 Developers can compile this project by themselves, and the dependencies required for compilation:
