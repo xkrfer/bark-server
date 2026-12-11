@@ -48,8 +48,9 @@ compatibility layer. Each build starts the server on Alpine 3.23 and checks
 
 - Run **Actions → Alpine binaries → Run workflow**, or push to `master`.
 - Download `bark-server-alpine-amd64` for an x86_64 Alpine server such as CDT.
-- Builds triggered by a `v*` tag also attach binaries and SHA-256 checksums to
-  that tag's GitHub Release. This workflow needs no DockerHub credentials.
+- Pushing a `v*` tag starts **Release all binaries**, which waits for the full
+  upstream platform build and both Alpine checks before publishing one Release
+  with all binaries and `SHA256SUMS`. No DockerHub credentials are needed.
 
 After extracting the artifact, verify and run it:
 

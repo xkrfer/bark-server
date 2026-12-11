@@ -1,0 +1,89 @@
+name: Release all binaries
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  platforms:
+    name: All upstream platforms
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - uses: go-task/setup-task@v1
+      - name: Build the full upstream target list
+        run: task
+      - name: Verify native Linux binary
+        run: ./dist/bark-server_linux_amd64 --version
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bark-server-platforms
+          path: |
+            dist/bark-server*
+            dist/Dockerfile
+            dist/docker-compose.yaml
+            dist/entrypoint.sh
+          if-no-files-found: error
+          retention-days: 30
+
+  alpine:
+    uses: ./.github/workflows/alpine.yaml
+
+  publish:
+    name: Publish one complete release
+    needs: [platforms, alpine]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: bark-server-*
+          merge-multiple: true
+          path: dist
+      - name: Verify artifacts and make combined checksums
+        run: |
+          cd dist
+          sha256sum -c bark-server_linux_alpine_amd64.sha256
+          sha256sum -c bark-server_linux_alpine_arm64.sha256
+          find . -maxdepth 1 -type f ! -name SHA256SUMS ! -name '*.sha256' \
+            -printf '%f\n' | LC_ALL=C sort | xargs sha256sum > SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - name: Publish binaries and checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          cat > notes.md <<'NOTES'
+          Bark Server v2.4.0 fork build with the complete upstream binary target list:
+          Linux (386, amd64/v2/v3/v4, ARM v5/v6/v7/v8, MIPS variants),
+          Windows (386, amd64/v2/v3/v4), macOS (amd64, arm64), and FreeBSD (amd64, arm64).
+
+          Also includes static Alpine Linux amd64 and arm64 binaries, each smoke-tested
+          on Alpine 3.23 (/ping and BoltDB creation). No glibc compatibility layer needed.
+
+          For CDT, download `bark-server_linux_alpine_amd64` and its `.sha256` file.
+          Install `ca-certificates` on Alpine for outbound HTTPS/APNs.
+
+          `SHA256SUMS` covers all binaries and deployment helper files.
+          This is a fork release; application source is based on upstream v2.4.0.
+          NOTES
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --verify-tag --draft --title "$TAG" --notes-file notes.md
+          fi
+          gh release upload "$TAG" dist/* --clobber
+          gh release edit "$TAG" --draft=false --notes-file notes.md
